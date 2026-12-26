@@ -1,0 +1,6 @@
+The bundled native runtime is siglus_rs by xmoezzz and contributors, built from revision
+1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7. Its source and original license are available at
+https://github.com/xmoezzz/siglus_rs/tree/1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7.
+
+The APK uses an adapted Android activity. Its source is in android/SiglusGameActivity.java
+in the converter workspace and is available under the Mozilla Public License 2.0.

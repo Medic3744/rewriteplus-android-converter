@@ -1,2 +1,61 @@
-# rewriteplus-android-converter
-Build a touchscreen Android app from a local Rewrite+ Steam installation using siglus_rs.
+# Rewrite+ Android Converter
+
+A Windows command-line converter that builds a signed, touchscreen-playable Android app from a local English Steam installation of Rewrite+. The Android player runs on [siglus_rs](https://github.com/xmoezzz/siglus_rs/tree/1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7).
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| PC | Windows x64, PowerShell 7 and .NET Framework 4.8 |
+| Game | English Steam edition of Rewrite+ installed locally |
+| Phone | Android 9 or newer, ARM64 or x86-64, and USB debugging for PC installation |
+| Storage | About 18 GiB free on the phone for initial setup and room on the PC for the output and temporary files |
+
+## Build
+
+Download `siglus-runtime-1d9a478.zip` and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
+
+```powershell
+pwsh -File .\Setup-Dependencies.ps1 -RuntimeArchive .\siglus-runtime-1d9a478.zip
+pwsh -File .\Build.ps1
+```
+
+Setup keeps OpenJDK, the Android SDK, and ADB in `tools/`. The build produces `RewritePlusConverter.exe` and `runtime/base-template.apk`. Keep the executable, `runtime/`, `tools/`, and your local `signing/` directory together.
+
+## Convert and install
+
+Run the converter against your Steam installation. Choose an output directory that does not already exist. If your game is under the default Steam folder, you can run `convert` with no path arguments. You can also set `REWRITEPLUS_STEAM_DIR` for a custom default.
+
+```powershell
+.\RewritePlusConverter.exe convert 'D:\SteamLibrary\steamapps\common\Rewrite+' .\RewritePlus-Android
+```
+
+Connect the phone by USB and authorize ADB on the phone. Install the full set and launch **Rewrite+** from the Android launcher.
+
+```powershell
+.\RewritePlusConverter.exe install .\RewritePlus-Android
+```
+
+Pass the device serial after the output folder if several devices are connected. On first launch the app verifies and extracts your local game data, so preparation can take a few minutes. Later launches reuse the prepared game files. Android saves start fresh in app-private storage.
+
+| Touch control | Action |
+| --- | --- |
+| Tap | Advance text or select an on-screen button |
+| Two-finger touch or Android Back | Send Escape to the game |
+| Two Back actions within two seconds | Exit the player |
+
+## Why multiple APKs?
+
+A typical Steam installation supplies about 7.9 GiB of assets. Android’s signed APK format uses standard ZIP offsets, so the converter builds a base APK and several bounded asset APKs. ADB installs them together as one Android app. [Android package verifier](https://android.googlesource.com/platform/frameworks/base/+/ee699a6/core/java/android/util/apk/ApkSignatureSchemeV2Verifier.java)
+
+## Development
+
+- [Build details, validation, and troubleshooting](docs/development.md)
+- [Release checklist and file inventory](docs/releasing.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+This repository contains converter and player source. Each user supplies their own Steam installation, and the converter packages the game locally.
+
+## Credits
+
+**xmoezzz** created **siglus_rs**, the open-source engine that runs the game on Android. This converter uses the project’s native runtime and adapts its Android player. Thanks to xmoezzz and the siglus_rs contributors. [xmoezzz](https://github.com/xmoezzz) · [siglus_rs](https://github.com/xmoezzz/siglus_rs)
