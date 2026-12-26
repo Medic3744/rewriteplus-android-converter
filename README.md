@@ -1,5 +1,7 @@
 # Rewrite+ Android Converter
 
+This is entirely vibe-coded, I'm not a programmer and I'm new to this whole GitHub thing so please bear with me if this seems unpolished. 
+
 A Windows command-line converter that builds a signed, touchscreen-playable Android app from a local English Steam installation of Rewrite+. The Android player runs on [siglus_rs](https://github.com/xmoezzz/siglus_rs/tree/1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7).
 
 ## Requirements
@@ -13,7 +15,7 @@ A Windows command-line converter that builds a signed, touchscreen-playable Andr
 
 ## Build
 
-Download `siglus-runtime-1d9a478.zip` and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
+Download `[siglus_rs](https://github.com/xmoezzz/siglus_rs/archive/refs/tags/1.1.0.zip)` and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
 
 ```powershell
 pwsh -File .\Setup-Dependencies.ps1 -RuntimeArchive .\siglus-runtime-1d9a478.zip
