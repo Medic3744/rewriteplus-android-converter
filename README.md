@@ -15,7 +15,7 @@ A Windows command-line converter that builds a signed, touchscreen-playable Andr
 
 ## Build
 
-Download `[siglus_rs](https://github.com/xmoezzz/siglus_rs/archive/refs/tags/1.1.0.zip)` and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
+Download `(siglus-runtime-1d9a478)` and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
 
 ```powershell
 pwsh -File .\Setup-Dependencies.ps1 -RuntimeArchive .\siglus-runtime-1d9a478.zip
