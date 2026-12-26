@@ -19,6 +19,8 @@ The base APK records the expected split IDs, file count, byte total, and SHA-256
 
 ## Device and build checks
 
+The English Steam edition was smoke-tested on an ARM64 Android 15 phone. The full APK set installed, the title screen rendered, and tapping **Start** opened the intro.
+
 - Check ADB authorization with `adb devices`.
 - Check available internal storage with `adb shell df -h /data`.
 - Check an installed set with `adb shell pm path local.rewriteplus.player`.
