@@ -59,7 +59,10 @@ try {
                 $name = "lib/$abi/$library"
                 $libraryEntry = $upstreamZip.GetEntry($name)
                 if (!$libraryEntry) { throw "Missing upstream library: $name" }
-                $inputStream = $libraryEntry.Open()
+                if ($library -eq 'libsiglus.so') {
+                    $custom = Join-Path $tools "direct/$abi/libsiglus.so"
+                    $inputStream = [IO.File]::OpenRead($custom)
+                } else { $inputStream = $libraryEntry.Open() }
                 try {
                     $outputStream = $templateZip.CreateEntry($name, [IO.Compression.CompressionLevel]::NoCompression).Open()
                     try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
@@ -72,7 +75,7 @@ try {
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $converter = Join-Path $build 'RewritePlusConverter.exe'
 Run-Checked (Join-Path $framework 'csc.exe') @('/nologo','/optimize+','/platform:x64','/target:winexe','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',
-    "/resource:$template,player.apk","/resource:$root\LICENSES\MPL-2.0.txt,MPL.txt","/resource:$root\THIRD_PARTY_NOTICES.md,notices.md",
+    "/resource:$template,player.apk","/resource:$root\android\AndroidManifest.xml,player.xml","/resource:$root\LICENSES\MPL-2.0.txt,MPL.txt","/resource:$root\THIRD_PARTY_NOTICES.md,notices.md",
     '/r:System.IO.Compression.dll',
     '/r:System.IO.Compression.FileSystem.dll',"/out:$converter",(Join-Path $root 'Program.cs'),(Join-Path $root 'Wizard.cs'))
 Copy-Item -LiteralPath $template -Destination (Join-Path $runtime 'base-template.apk') -Force

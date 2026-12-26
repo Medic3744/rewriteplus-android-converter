@@ -4,3 +4,6 @@ https://github.com/xmoezzz/siglus_rs/tree/1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2
 
 The APK uses an adapted Android activity. Its source is in android/SiglusGameActivity.java
 in the converter workspace and is available under the Mozilla Public License 2.0.
+
+The modified libsiglus.so uses the MPL-2.0 APK range reader and changes in native/ at
+https://github.com/Medic3744/rewriteplus-android-converter/tree/main/native

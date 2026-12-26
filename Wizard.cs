@@ -144,8 +144,8 @@ internal static partial class Program
             heading.Text=new[]{"Locate Rewrite+", "Choose the APK output folder", "Connect your Android device", "Rewrite+ is installed"}[n];
             note.Text=new[]{
                 "Select the English Steam game folder containing GameexeEN.dat and SceneEN.pck. Your installation will stay unchanged.",
-                "Choose an empty folder or enter a new path outside the game. First use downloads Java and Android SDK tools from Adoptium and Google. Allow about 12 GiB of free PC space.",
-                "Enable USB debugging in Developer options. Connect one unlocked phone with a data cable and approve the debugging prompt. Allow about 18 GiB free on the phone.",
+                "Choose an empty folder or enter a new path outside the game. First use downloads Java and Android SDK tools from Adoptium and Google. Allow about 14 GiB of free PC space.",
+                "Enable USB debugging in Developer options. Connect one unlocked phone with a data cable and approve the debugging prompt. Allow about 10 GiB free on the phone.",
                 "Open Rewrite+ on your phone and let it finish preparing the game. You can now disconnect the USB cable and turn off USB debugging."
             }[n];
             path.Visible=browse.Visible=n<2;

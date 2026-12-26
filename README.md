@@ -15,6 +15,10 @@ A Windows wizard that builds a signed, touchscreen-playable Android app from a l
 
 To retry installation later, choose **Install existing** and select the folder containing the whole APK set. Keep `signing/` private and backed up with the converter. Android requires the same key for updates. Uninstalling to change keys can erase local saves.
 
+## Updating from 1.0
+
+Keep the same signing folder, rebuild all APKs into a new folder, and install them together. On first launch the player replaces matching extracted media files with small references to the installed splits. Save files are separate. Android needs temporary space for both APK versions during the update. Keep the old build until you have verified your saves.
+
 ## Requirements
 
 | Component | Requirement |
@@ -22,14 +26,20 @@ To retry installation later, choose **Install existing** and select the folder c
 | PC | Windows 10/11 x64 with .NET Framework 4.8 and internet on first build |
 | Game | English Steam edition of Rewrite+ installed locally |
 | Phone | Android 9 or newer, ARM64 or x86-64, and USB debugging for PC installation |
-| Storage | About 18 GiB free on the phone for initial setup and about 12 GiB free on the PC (more for larger installations) |
+| Storage | About 10 GiB free on the phone for initial setup and about 14 GiB free on the PC (more for larger installations) |
 
 ## Build from source (optional, PowerShell 7)
+
+Building the native reader requires Git, Python 3, stable Rust with the MSVC build tools, and Android NDK r26d. The prebuilt Windows application already includes this reader.
 
 Download [siglus-runtime-1d9a478.zip](https://github.com/Medic3744/rewriteplus-android-converter/releases/download/siglus-runtime-1d9a478/siglus-runtime-1d9a478.zip) and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
 
 ```powershell
 pwsh -File .\Setup-Dependencies.ps1 -RuntimeArchive .\siglus-runtime-1d9a478.zip
+git clone https://github.com/xmoezzz/siglus_rs.git upstream
+git -C upstream checkout 1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7
+rustup target add aarch64-linux-android x86_64-linux-android
+pwsh -File .\Build-Native.ps1 -Engine .\upstream -Ndk C:\Android\android-ndk-r26d
 pwsh -File .\Build.ps1
 ```
 
@@ -53,7 +63,7 @@ Pass the device serial after the output folder if several devices are connected.
 
 ## Playing on Android
 
-On first launch the app verifies and extracts your local game data, so preparation can take a few minutes. Later launches reuse the prepared game files. Android saves start fresh in app-private storage.
+The player reads graphics, movies, voices and music directly from the installed APKs. On first launch it indexes those assets and copies only the small engine and support files. The launcher icon comes from your own Rewrite_Plus.ico when present. Android saves start fresh in app-private storage.
 
 | Touch control | Action |
 | --- | --- |

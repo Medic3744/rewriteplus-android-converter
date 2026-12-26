@@ -3,7 +3,12 @@ package com.chino.siglus;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.SystemClock;
+import android.content.res.AssetFileDescriptor;
+import java.io.BufferedReader;
+import java.io.DataOutputStream;
+import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
+import java.util.Base64;
 import android.system.Os;
 import android.view.Gravity;
 import android.widget.Button;
@@ -17,8 +22,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.security.MessageDigest;
-import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -31,7 +34,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 public final class RewriteBootstrap extends Activity {
-    private static final String PAYLOAD = "assets/rewrite/data/";
     private static final String PART_INFO = "assets/rewrite/set.properties";
     private static final ExecutorService IMPORT_QUEUE = Executors.newSingleThreadExecutor();
 
@@ -94,7 +96,7 @@ public final class RewriteBootstrap extends Activity {
         try (InputStream input = getAssets().open("rewrite/payload.properties")) {
             info = readProperties(input);
         }
-        if (!"1".equals(info.getProperty("format"))) throw new IOException("Unrecognized game data format.");
+        if (!"2".equals(info.getProperty("format"))) throw new IOException("Unrecognized game data format.");
         String id = info.getProperty("id", "");
         int count = Integer.parseInt(info.getProperty("splits"));
         int expectedFiles = Integer.parseInt(info.getProperty("files"));
@@ -102,57 +104,76 @@ public final class RewriteBootstrap extends Activity {
         Map<Integer, String> splitFiles = findSplits(count, info.getProperty("set", ""));
 
         File game = new File(getNoBackupFilesDir(), "rewrite-game").getCanonicalFile();
-        File ready = new File(game, ".payload-id");
-        if (ready.isFile() && id.equals(new String(Files.readAllBytes(ready.toPath()), StandardCharsets.UTF_8))
+        File ready = new File(game, ".direct-id");
+        String generation = id + "\n" + String.join("\n", splitFiles.values());
+        if (ready.isFile() && generation.equals(new String(Files.readAllBytes(ready.toPath()), StandardCharsets.UTF_8))
                 && new File(game, "Scene.pck").isFile() && new File(game, "Gameexe.dat").isFile()) {
             return game;
         }
         Files.createDirectories(game.toPath());
         Files.deleteIfExists(ready.toPath());
+        // A downgrade must never mistake range descriptors for fully extracted files.
+        Files.deleteIfExists(new File(game,".payload-id").toPath());
         File temporary = new File(game, ".unpacking");
-        MessageDigest hash = MessageDigest.getInstance("SHA-256");
-        byte[] buffer = new byte[1024 * 1024];
-        long written = 0;
-        long lastProgress = 0;
+        byte[] buffer = new byte[256 * 1024];
         Set<String> names = new HashSet<>();
-        for (String split : splitFiles.values()) {
-            try (ZipFile zip = new ZipFile(split)) {
-                Enumeration<? extends ZipEntry> entries = zip.entries();
-                while (entries.hasMoreElements()) {
-                    ZipEntry entry = entries.nextElement();
-                    if (!entry.getName().startsWith(PAYLOAD) || entry.isDirectory()) continue;
-                    String relative = entry.getName().substring(PAYLOAD.length());
-                    File target = new File(game, relative).getCanonicalFile();
-                    if (!target.toPath().startsWith(game.toPath()) || target.equals(game) || !names.add(relative))
-                        throw new IOException("Invalid or duplicate game file in an asset APK.");
+        long total = 0, direct = 0;
+        for (Map.Entry<Integer,String> part : splitFiles.entrySet()) {
+            String split = part.getValue();
+            String pack = String.format(Locale.ROOT,"rewrite/payload%02d.bin",part.getKey());
+            try (ZipFile zip = new ZipFile(split);
+                 AssetFileDescriptor fd = getAssets().openFd(pack);
+                 RandomAccessFile data = new RandomAccessFile(split,"r");
+                 BufferedReader index = new BufferedReader(new InputStreamReader(
+                     zip.getInputStream(zip.getEntry("assets/rewrite/index.tsv")),StandardCharsets.UTF_8))) {
+                ZipEntry entry = zip.getEntry("assets/"+pack);
+                if (entry == null || entry.getMethod()!=ZipEntry.STORED || entry.getSize()!=fd.getLength()
+                        || Os.fstat(fd.getFileDescriptor()).st_ino != Os.stat(split).st_ino)
+                    throw new IOException("Cannot open installed asset pack " + pack);
+                long offset = fd.getStartOffset(), remaining = fd.getLength();
+                if (offset<0 || remaining<0 || offset>data.length()-remaining)
+                    throw new IOException("Invalid APK range");
+                String line;
+                while ((line=index.readLine())!=null) {
+                    int tab=line.indexOf('\t');
+                    long size=Long.parseLong(line.substring(0,tab));
+                    String relative=new String(Base64.getDecoder().decode(line.substring(tab+1)),StandardCharsets.UTF_8);
+                    File target=new File(game,relative).getCanonicalFile();
+                    if (size<0 || size>remaining || !target.toPath().startsWith(game.toPath()) ||
+                            target.equals(game) || !names.add(relative) || !target.equals(new File(game,relative)))
+                        throw new IOException("Invalid game asset " + relative);
                     Files.createDirectories(target.getParentFile().toPath());
-                    hash.update((relative + "\0" + entry.getSize() + "\0").getBytes(StandardCharsets.UTF_8));
-                    long copied = 0;
-                    try (InputStream input = zip.getInputStream(entry); FileOutputStream output = new FileOutputStream(temporary)) {
-                        int n;
-                        while ((n = input.read(buffer)) != -1) {
-                            output.write(buffer, 0, n);
-                            hash.update(buffer, 0, n);
-                            copied += n;
-                            written += n;
-                            long now = SystemClock.uptimeMillis();
-                            if (now - lastProgress >= 250) {
-                                publishProgress(written, expectedBytes);
-                                lastProgress = now;
+                    try (DataOutputStream out=new DataOutputStream(new FileOutputStream(temporary))) {
+                        if (relative.toLowerCase(Locale.ROOT).matches(".+\\.(g00|omv|ovk|ogg|nwa)")) {
+                            out.writeBytes("RWAPK02\n");
+                            out.writeLong(offset);
+                            out.writeLong(size);
+                            out.write(split.getBytes(StandardCharsets.UTF_8));
+                            direct+=size;
+                        } else {
+                            data.seek(offset);
+                            for(long left=size;left>0;) {
+                                int n=(int)Math.min(left,buffer.length);
+                                data.readFully(buffer,0,n);
+                                out.write(buffer,0,n);
+                                left-=n;
                             }
                         }
-                    } catch (IOException error) {
-                        throw new IOException("Could not prepare game files. Check available storage and retry.", error);
                     }
-                    if (copied != entry.getSize()) throw new IOException("Damaged game file: " + relative);
-                    Os.rename(temporary.getPath(), target.getPath());
+                    Os.rename(temporary.getPath(),target.getPath());
+                    total+=size;
+                    remaining-=size;
+                    offset+=size;
+                    if (names.size()%100==0) publishProgress(names.size(),expectedFiles);
                 }
+                if (remaining!=0) throw new IOException("Incomplete asset index");
             }
         }
-        if (written != expectedBytes || names.size() != expectedFiles || !id.equals(hex(hash.digest())))
-            throw new IOException("Game files did not pass verification. Reinstall the APK set.");
-        Files.write(temporary.toPath(), id.getBytes(StandardCharsets.UTF_8));
-        Os.rename(temporary.getPath(), ready.getPath());
+        if (total!=expectedBytes || names.size()!=expectedFiles)
+            throw new IOException("Incomplete APK set. Reinstall all parts.");
+        android.util.Log.i("RewritePlus","Direct APK bytes="+direct+" extracted="+(total-direct)+" files="+names.size());
+        Files.write(temporary.toPath(),generation.getBytes(StandardCharsets.UTF_8));
+        Os.rename(temporary.getPath(),ready.getPath());
         return game;
     }
 
@@ -187,7 +208,7 @@ public final class RewriteBootstrap extends Activity {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             bar.setProgress(progress);
-            status.setText(String.format(Locale.ROOT, "Preparing Rewrite+ game files (%d%%)", progress / 10));
+            status.setText(String.format(Locale.ROOT, "Indexing Rewrite+ assets (%d%%)", progress / 10));
         });
     }
 
@@ -197,12 +218,4 @@ public final class RewriteBootstrap extends Activity {
         return properties;
     }
 
-    private static String hex(byte[] bytes) {
-        StringBuilder result = new StringBuilder(bytes.length * 2);
-        for (byte value : bytes) {
-            result.append(Character.forDigit((value & 255) >> 4, 16));
-            result.append(Character.forDigit(value & 15, 16));
-        }
-        return result.toString();
-    }
 }

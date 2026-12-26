@@ -139,9 +139,23 @@ internal static partial class Program
                         CopyTemplate(template, output);
                         WriteProperties(output, "assets/rewrite/set.properties", "set=" + setId + "\npart=" +
                             (i + 1).ToString(CultureInfo.InvariantCulture) + "\n");
-                        foreach (Asset asset in parts[i])
-                            AddAsset(output, asset, hash, buffer);
+                        var index = new StringBuilder();
+                        string pack = Path.Combine(temp, "assets", "rewrite", split + ".bin");
+                        Directory.CreateDirectory(Path.GetDirectoryName(pack));
+                        using (Stream data = File.Create(pack))
+                        {
+                            foreach (Asset asset in parts[i])
+                            {
+                                index.Append(asset.File.Length.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                                    .Append(Convert.ToBase64String(Utf8.GetBytes(asset.RelativePath))).Append('\n');
+                                AddAsset(data, asset, hash, buffer);
+                            }
+                        }
+                        WriteProperties(output,"assets/rewrite/index.tsv",index.ToString());
                     }
+                    Run(jar, null, "-J-Djava.io.tmpdir=" + temp, "--update", "--file", unsigned,
+                        "--no-compress", "--no-manifest", "-C", temp, "assets/rewrite/" + split + ".bin");
+                    File.Delete(Path.Combine(temp,"assets","rewrite",split+".bin"));
                     FinishApk(unsigned, Path.Combine(temp, "split_" + split + ".apk"),
                         java, jar, signer, zipalign, keystore, password);
                     File.Delete(manifest);
@@ -159,9 +173,15 @@ internal static partial class Program
             string baseUnsigned = Path.Combine(temp, "unsigned.apk");
             using (ZipArchive output = ZipFile.Open(baseUnsigned, ZipArchiveMode.Create))
             {
-                CopyTemplate(baseTemplate, output);
+                string icon = Path.Combine(source,"Rewrite_Plus.ico");
+                if (!File.Exists(icon)) CopyTemplate(baseTemplate,output);
+                else
+                {
+                    CopyTemplate(baseTemplate, output, true);
+                    CopyTemplate(IconResources(icon, temp, aapt, androidJar), output);
+                }
                 string contents = string.Format(CultureInfo.InvariantCulture,
-                    "format=1\nid={0}\nsplits={1}\nfiles={2}\nbytes={3}\nset={4}\n",
+                    "format=2\nid={0}\nsplits={1}\nfiles={2}\nbytes={3}\nset={4}\n",
                     dataId, parts.Count, files.Count, totalBytes, setId);
                 WriteProperties(output, "assets/rewrite/payload.properties", contents);
             }
@@ -169,6 +189,11 @@ internal static partial class Program
                 java, jar, signer, zipalign, keystore, password);
 
             File.Delete(baseTemplate);
+            foreach (string folder in new[]{"assets","res","launcher"})
+            {
+                string dir=Path.Combine(temp,folder);
+                if(Directory.Exists(dir)) Directory.Delete(dir,true);
+            }
             if (Directory.Exists(destination))
             {
                 RejectLinks(destination);
@@ -272,17 +297,50 @@ internal static partial class Program
     private static string BuildSplitManifest(string split)
     {
         return "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" " +
-            "package=\"" + PackageName + "\" split=\"" + split + "\" android:isFeatureSplit=\"true\" android:versionCode=\"1\">" +
+            "package=\"" + PackageName + "\" split=\"" + split + "\" android:isFeatureSplit=\"true\" android:versionCode=\"2\">" +
             "<uses-sdk android:minSdkVersion=\"28\" android:targetSdkVersion=\"35\" />" +
             "<application android:hasCode=\"false\" /></manifest>";
     }
 
-    private static void CopyTemplate(string path, ZipArchive output)
+    private static string IconResources(string icon, string temp, string aapt, string androidJar)
+    {
+        string res = Path.Combine(temp, "res");
+        string work = Path.Combine(temp, "launcher");
+        Directory.CreateDirectory(work);
+        using (var original = new System.Drawing.Icon(icon,256,256))
+        using (var image = original.ToBitmap())
+        {
+            string[] densities={"mdpi","hdpi","xhdpi","xxhdpi","xxxhdpi"};
+            int[] sizes={48,72,96,144,192};
+            for (int i=0;i<sizes.Length;i++)
+            {
+                string folder = Path.Combine(res,"mipmap-"+densities[i]);
+                Directory.CreateDirectory(folder);
+                using (var bitmap = new System.Drawing.Bitmap(sizes[i],sizes[i]))
+                using (var g = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(image,0,0,sizes[i],sizes[i]);
+                    bitmap.Save(Path.Combine(folder,"rewrite.png"),System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+        string xml=Path.Combine(work,"AndroidManifest.xml");
+        using(var input=new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("player.xml")))
+            File.WriteAllText(xml,input.ReadToEnd().Replace("<application ","<application android:icon=\"@mipmap/rewrite\" "),Utf8);
+        string zip=Path.Combine(work,"icons.zip"), apk=Path.Combine(work,"resources.apk");
+        Run(aapt,null,"compile","--dir",res,"-o",zip);
+        Run(aapt,null,"link","-I",androidJar,"--manifest",xml,"-o",apk,zip);
+        return apk;
+    }
+
+    private static void CopyTemplate(string path, ZipArchive output, bool omitResources=false)
     {
         using (ZipArchive input = ZipFile.OpenRead(path))
         {
             foreach (ZipArchiveEntry item in input.Entries)
             {
+                if (omitResources && (item.FullName=="resources.arsc" || item.FullName=="AndroidManifest.xml")) continue;
                 if (item.Name.Length == 0)
                     continue;
                 var level = item.FullName.StartsWith("lib/", StringComparison.Ordinal) || item.FullName == "resources.arsc"
@@ -294,14 +352,12 @@ internal static partial class Program
         }
     }
 
-    private static void AddAsset(ZipArchive output, Asset asset, HashAlgorithm hash, byte[] buffer)
+    private static void AddAsset(Stream entry, Asset asset, HashAlgorithm hash, byte[] buffer)
     {
         byte[] metadata = Utf8.GetBytes(asset.RelativePath + "\0" +
             asset.File.Length.ToString(CultureInfo.InvariantCulture) + "\0");
         hash.TransformBlock(metadata, 0, metadata.Length, metadata, 0);
         using (Stream input = File.OpenRead(asset.File.FullName))
-        using (Stream entry = output.CreateEntry("assets/rewrite/data/" + asset.RelativePath,
-            CompressionLevel.NoCompression).Open())
         {
             long copied = 0;
             int count;
