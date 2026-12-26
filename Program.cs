@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-internal static class Program
+internal static partial class Program
 {
     private const string PackageName = "local.rewriteplus.player";
     private const long SplitLimit = 1400L * 1024 * 1024;
@@ -24,10 +24,17 @@ internal static class Program
         public string RelativePath;
     }
 
+    [STAThread]
     private static int Main(string[] args)
     {
         try
         {
+            if (args.Length == 0)
+            {
+                System.Windows.Forms.Application.EnableVisualStyles();
+                System.Windows.Forms.Application.Run(new Wizard());
+                return 0;
+            }
             string command = args.Length == 0 ? "convert" : args[0];
             if (command == "convert" && args.Length <= 3)
             {
@@ -43,8 +50,8 @@ internal static class Program
                 return 0;
             }
 
-            Console.WriteLine("RewritePlusConverter.exe convert [Steam directory] [new output directory]");
-            Console.WriteLine("RewritePlusConverter.exe install [output directory] [ADB serial]");
+            Report("RewritePlusConverter.exe convert [Steam directory] [new output directory]");
+            Report("RewritePlusConverter.exe install [output directory] [ADB serial]");
             return command == "--help" || command == "-h" ? 0 : 2;
         }
         catch (Exception error)
@@ -69,21 +76,24 @@ internal static class Program
     private static void ConvertGame(string source, string destination)
     {
         source = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar);
-        destination = Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar);
+        destination = Path.GetFullPath(destination);
+        if (destination == Path.GetPathRoot(destination)) throw new IOException("Select a subfolder for the APKs.");
+        destination = destination.TrimEnd(Path.DirectorySeparatorChar);
         if (IsInside(destination, source) || IsInside(Root, source))
             throw new IOException("Keep the converter and output outside the Steam game directory.");
         RejectLinks(destination);
         RejectLinks(Root);
-        if (Directory.Exists(destination) || File.Exists(destination))
-            throw new IOException("Choose a new output folder. This one already exists: " + destination);
+        if ((Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()) || File.Exists(destination))
+            throw new IOException("Choose an empty or new folder: " + destination);
 
         List<Asset> files = DiscoverAssets(source);
         List<List<Asset>> parts = GroupAssets(files);
         long totalBytes = files.Sum(asset => asset.File.Length);
-        Console.WriteLine("Found {0:N0} game files ({1:F2} GiB) for {2} asset APKs.", files.Count,
+        Report("Found {0:N0} game files ({1:F2} GiB) for {2} asset APKs.", files.Count,
             totalBytes / (1024.0 * 1024 * 1024), parts.Count);
 
         string tools = Path.Combine(Root, "tools");
+        Prepare();
         string androidJar = Require(Path.Combine(tools, "android-35", "android.jar"));
         string sdk = Directory.GetDirectories(tools)
             .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "zipalign.exe")));
@@ -98,8 +108,9 @@ internal static class Program
         string signer = Require(Path.Combine(sdk, "lib", "apksigner.jar"));
         string aapt = Require(Path.Combine(sdk, "aapt2.exe"));
         string zipalign = Require(Path.Combine(sdk, "zipalign.exe"));
-        string baseTemplate = Require(Path.Combine(Root, "runtime", "base-template.apk"));
+
         string signingDirectory = Path.Combine(Root, "signing");
+        RejectLinks(signingDirectory);
         string password = EnsureSigningKey(signingDirectory, keytool);
         string keystore = Path.Combine(signingDirectory, "rewriteplus.p12");
 
@@ -115,7 +126,7 @@ internal static class Program
                 for (int i = 0; i < parts.Count; i++)
                 {
                     string split = "payload" + (i + 1).ToString("D2", CultureInfo.InvariantCulture);
-                    Console.WriteLine("Building asset APK {0} of {1} ({2:F2} GiB).", i + 1, parts.Count,
+                    Report("Building asset APK {0} of {1} ({2:F2} GiB).", i + 1, parts.Count,
                         parts[i].Sum(asset => asset.File.Length) / (1024.0 * 1024 * 1024));
                     string manifest = Path.Combine(temp, "AndroidManifest.xml");
                     string template = Path.Combine(temp, "split-template.apk");
@@ -141,7 +152,10 @@ internal static class Program
                 dataId = BitConverter.ToString(hash.Hash).Replace("-", "").ToLowerInvariant();
             }
 
-            Console.WriteLine("Building the touchscreen player APK.");
+            Report("Building the touchscreen player APK.");
+            string baseTemplate = Path.Combine(temp, "player.template");
+            using (var resource = typeof(Program).Assembly.GetManifestResourceStream("player.apk"))
+            using (var file = File.Create(baseTemplate)) resource.CopyTo(file);
             string baseUnsigned = Path.Combine(temp, "unsigned.apk");
             using (ZipArchive output = ZipFile.Open(baseUnsigned, ZipArchiveMode.Create))
             {
@@ -154,9 +168,16 @@ internal static class Program
             FinishApk(baseUnsigned, Path.Combine(temp, "RewritePlus.apk"),
                 java, jar, signer, zipalign, keystore, password);
 
-            Directory.Move(temp, destination);
-            Console.WriteLine("Saved the signed APK set in {0}", destination);
-            Console.WriteLine("Install all APKs together: RewritePlusConverter.exe install {0}", Quote(destination));
+            File.Delete(baseTemplate);
+            if (Directory.Exists(destination))
+            {
+                RejectLinks(destination);
+                if (Directory.EnumerateFileSystemEntries(destination).Any()) throw new IOException("Output folder is no longer empty.");
+                foreach (string file in Directory.GetFiles(temp)) File.Move(file, Path.Combine(destination, Path.GetFileName(file)));
+            }
+            else Directory.Move(temp, destination);
+            Report("Saved the signed APK set in {0}", destination);
+            if (progress == null) Report("Install all APKs together: RewritePlusConverter.exe install {0}", Quote(destination));
         }
         finally
         {
@@ -352,7 +373,7 @@ internal static class Program
             {
                 if (attempt != 0)
                     throw;
-                Console.WriteLine("Retrying signing for {0}.", Path.GetFileName(output));
+                Report("Retrying signing for {0}.", Path.GetFileName(output));
                 File.Delete(output);
             }
         }
@@ -403,7 +424,7 @@ internal static class Program
             .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "bin", "keytool.exe")));
         if (sdk == null || jdk == null)
             throw new IOException("Keep the Android Build Tools and Java toolchain beside the converter.");
-        Console.WriteLine("Verifying {0} APK signatures before installation.", apks.Count);
+        Report("Verifying {0} APK signatures before installation.", apks.Count);
         foreach (string apk in apks)
             VerifySignature(Path.Combine(jdk, "bin", "java.exe"), Path.Combine(sdk, "lib", "apksigner.jar"), apk);
 
@@ -413,6 +434,7 @@ internal static class Program
             arguments.AddRange(new[] { "-s", serial });
         arguments.AddRange(new[] { "install-multiple", "-r" });
         arguments.AddRange(apks);
+        Report("Transferring and installing all APKs. Keep the phone connected...");
         Run(File.Exists(localAdb) ? localAdb : "adb.exe", null, arguments.ToArray());
     }
 
@@ -453,15 +475,20 @@ internal static class Program
         var info = new ProcessStartInfo(executable, string.Join(" ", arguments.Select(Quote)))
         {
             UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
             WorkingDirectory = Root
         };
         if (password != null)
             info.EnvironmentVariables["REWRITE_APK_PASSWORD"] = password;
         using (Process process = Process.Start(info))
         {
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            string errors = process.StandardError.ReadToEnd();
             process.WaitForExit();
             if (process.ExitCode != 0)
-                throw new IOException(Path.GetFileName(executable) + " exited with code " + process.ExitCode);
+                throw new IOException(Path.GetFileName(executable) + " exited with code " + process.ExitCode + Environment.NewLine + errors + stdout.Result);
         }
     }
 }

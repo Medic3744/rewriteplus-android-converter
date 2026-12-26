@@ -6,6 +6,10 @@
 4. Attach `siglus-runtime-1d9a478.zip` to the runtime dependency release. This ZIP contains only the ARM64 and x86-64 siglus_rs native libraries and license material.
 5. Keep your game installation, generated game APKs, Android saves, local tool caches, and the `signing/` directory in private local storage.
 
+## Windows release
+
+Run Build.ps1 and attach only RewritePlusConverter.exe to the Windows release. Publish its SHA-256. Inspect the embedded template for only the manifest, resources, DEX, native libraries and licenses. The separate runtime archive is for developers. Keep the Windows version marked latest so the README download link resolves correctly.
+
 ## Pinned runtime
 
 | Item | Value |
