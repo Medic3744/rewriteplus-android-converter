@@ -30,20 +30,54 @@ Keep the same signing folder, rebuild all APKs into a new folder, and install th
 
 ## Build from source (optional, PowerShell 7)
 
-Building the native reader requires Git, Python 3, stable Rust with the MSVC build tools, and Android NDK r26d. The prebuilt Windows application already includes this reader.
+The prebuilt EXE already includes the Android player. To compile it yourself on **Windows x64**, install PowerShell 7, Git, Python 3, stable Rust via rustup (MSVC toolchain), Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK, .NET Framework 4.8, and the Windows **Android NDK r26d** (26.3.11579264). Extract the NDK before starting. The setup script downloads Java and the Android SDK tools separately.
 
-Download [siglus-runtime-1d9a478.zip](https://github.com/Medic3744/rewriteplus-android-converter/releases/download/siglus_rs/siglus-runtime-1d9a478.zip) and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
+### 1. Get the converter source
+
+Open PowerShell 7 in a writable folder with a short path outside Steam. Run these commands once. If you already have the converter source, open PowerShell in the folder containing `Build.ps1` and skip to step 2.
+
+```powershell
+git clone https://github.com/Medic3744/rewriteplus-android-converter.git converter
+Set-Location .\converter
+```
+
+### 2. Set up dependencies
+
+Download [siglus-runtime-1d9a478.zip](https://github.com/Medic3744/rewriteplus-android-converter/releases/download/siglus_rs/siglus-runtime-1d9a478.zip) into this folder beside `Setup-Dependencies.ps1`. Leave it zipped. The build uses the archive for the companion libraries and compiles the modified player from the pinned siglus_rs source.
+
+Run each block in the same PowerShell window. Stop if a command fails.
 
 ```powershell
 pwsh -File .\Setup-Dependencies.ps1 -RuntimeArchive .\siglus-runtime-1d9a478.zip
 git clone https://github.com/xmoezzz/siglus_rs.git upstream
 git -C upstream checkout 1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7
 rustup target add aarch64-linux-android x86_64-linux-android
-pwsh -File .\Build-Native.ps1 -Engine .\upstream -Ndk C:\Android\android-ndk-r26d
-pwsh -File .\Build.ps1
 ```
 
-Setup keeps OpenJDK, the Android SDK, and ADB in `tools/`. The build produces `RewritePlusConverter.exe` and `runtime/base-template.apk`. The EXE embeds the player template, license and notices. Keep the tool cache and signing directory beside it.
+Git's **detached HEAD** message is expected. It means the engine is at the specific revision required by the build. Leave the `upstream` folder unchanged.
+
+### 3. Compile the Android libraries
+
+Replace the example path with your actual NDK folder. It should contain `toolchains\llvm\prebuilt\windows-x86_64\bin\clang.exe`. The four-job limit reduces peak build load and applies to this PowerShell session.
+
+```powershell
+$ndk = 'C:\Android\android-ndk-r26d'
+$env:CARGO_BUILD_JOBS = '4'
+pwsh -File .\Build-Native.ps1 -Engine .\upstream -Ndk $ndk
+if ($LASTEXITCODE -ne 0) { throw 'Native build failed. Retry this step before continuing.' }
+```
+
+Wait for both ARM64 and x86-64 to finish. If Rust exits with `0xc0000005` (`STATUS_ACCESS_VIOLATION`), retry step 3 with the four-job limit. This succeeded in local testing after an eight-job build crashed. Cargo can reuse completed dependencies. You do not need to clone the repositories again.
+
+### 4. Build and launch the Windows application
+
+```powershell
+pwsh -File .\Build.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
+Start-Process .\RewritePlusConverter.exe
+```
+
+The build produces `RewritePlusConverter.exe` and `runtime/base-template.apk`. The EXE embeds the player, license and notices. A Steam installation is only needed when converting the game. Keep the generated `signing/` folder private and backed up for future app updates.
 
 ## Optional automation
 
