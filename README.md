@@ -32,7 +32,7 @@ Keep the same signing folder, rebuild all APKs into a new folder, and install th
 
 Building the native reader requires Git, Python 3, stable Rust with the MSVC build tools, and Android NDK r26d. The prebuilt Windows application already includes this reader.
 
-Download [siglus-runtime-1d9a478.zip](https://github.com/Medic3744/rewriteplus-android-converter/releases/download/siglus-runtime-1d9a478/siglus-runtime-1d9a478.zip) and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
+Download [siglus-runtime-1d9a478.zip](https://github.com/Medic3744/rewriteplus-android-converter/releases/download/siglus_rs/siglus-runtime-1d9a478.zip) and leave it zipped. The archive contains the pinned native siglus_rs libraries and their license. [Runtime downloads](https://github.com/Medic3744/rewriteplus-android-converter/releases)
 
 ```powershell
 pwsh -File .\Setup-Dependencies.ps1 -RuntimeArchive .\siglus-runtime-1d9a478.zip
