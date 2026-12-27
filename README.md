@@ -2,7 +2,7 @@
 
 This is entirely vibe-coded, I'm not a programmer and I'm new to this whole GitHub thing so please bear with me if this seems unpolished.
 
-A Windows wizard that builds a signed, touchscreen-playable Android app from a local English Steam installation of Rewrite+. The Android player runs on [siglus_rs](https://github.com/xmoezzz/siglus_rs/tree/1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7).
+A Windows wizard that builds a signed, touchscreen-playable Android app from a local English Steam installation of the visual novel Rewrite+ by Key/Visual Arts. The Android player runs on [siglus_rs](https://github.com/xmoezzz/siglus_rs/tree/1d9a4781fe11cb8ef88e0ffc50bd3cc7c2ebc2f7).
 
 ## Install from Windows
 
